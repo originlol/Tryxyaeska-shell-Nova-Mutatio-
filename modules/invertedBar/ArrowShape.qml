@@ -1,165 +1,233 @@
 import QtQuick
 import QtQuick.Shapes
 import QtQuick.Effects
-import "../../.."
+import "../.."
 
 Item{
-    id: root
-    width: parent.width
-    height: parent.height
+    id : root
+    width : 820
+    height : 412
 
-    property url imageSource: ""
-    property real imageOpacity: 1.0
-    property int slideDirection: 1
+    property url imageSource : ""
+    property real imageOpacity : 1.0
+    property int slideDirection : 1
 
-    property color boxColor: Theme.arrowshapeCol
-    property int arrowDepth: 12 
+    property color boxColor : Theme.arrowshapeCol
+    property color borderColor : Theme.arrowborderCol
+    property int border : 1
+    property int borderWidth : border
 
-    property int border: 1
-    property color borderColor: Theme.arrowborderCol
+    // polar geometry
+    property real cx : width / 2
+    property real cy : height
+    property real rIn : 180
+    property real rOut : 362
 
-    property bool borderTop: false 
-    property bool borderBottom: false
-    property bool borderLeft: false
-    property bool borderRight: false
+    // spans
+    property real spanOutDeg : 40.0
+    property real spanInDeg : 40.0
+    property real tipDeg : 5.0
+    property real segmentAngle : 0
 
-    property int arrowLeft: -1 
-    property int arrowRight: 1 
+    property bool isCenterActive : false
+    property bool isHovered : false
 
-    default property alias innerContent: container.data
+    readonly property real rMid : (rIn + rOut) / 2
+    readonly property real startOutDeg : -90 - (spanOutDeg / 2)
+    readonly property real endOutDeg : -90 + (spanOutDeg / 2)
+    readonly property real startInDeg : -90 - (spanInDeg / 2)
+    readonly property real endInDeg : -90 + (spanInDeg / 2)
+    readonly property real midSpanDeg : (spanOutDeg + spanInDeg) / 2
+    readonly property real startMidDeg : -90 - (midSpanDeg / 2)
+    readonly property real endMidDeg : -90 + (midSpanDeg / 2)
 
+    // bounds
+    readonly property real outHalfRad : Math.min(Math.PI * 0.49, (spanOutDeg * 0.5) * Math.PI / 180.0)
+    readonly property real inHalfRad : Math.min(Math.PI * 0.49, (spanInDeg * 0.5) * Math.PI / 180.0)
+    readonly property real tipHalfRad : Math.min(Math.PI * 0.49, (midSpanDeg * 0.5 + tipDeg) * Math.PI / 180.0)
+
+    readonly property real wedgeHalfW : Math.max(
+        rOut * Math.sin(outHalfRad),
+        rMid * Math.sin(tipHalfRad),
+        rIn * Math.sin(inHalfRad)
+    ) + 6
+
+    readonly property real wedgeTopY : cy - rOut - 4
+    readonly property real wedgeBottomY : cy - (rIn * Math.cos(inHalfRad)) + 4
+    readonly property real wedgeHeight : Math.max(40, wedgeBottomY - wedgeTopY)
+
+    property color resolvedBorderColor : isCenterActive
+        ? Theme.invArrowshapeCol
+        : (isHovered ? Qt.lighter(Theme.invArrowshapeCol, 1.15) : borderColor)
+
+    Behavior on resolvedBorderColor{
+        ColorAnimation{ duration : 150; easing.type : Easing.OutCubic }
+    }
+
+    function polarX(r, deg){
+        return root.cx + r * Math.cos(deg * Math.PI / 180.0)
+    }
+
+    function polarY(r, deg){
+        return root.cy + r * Math.sin(deg * Math.PI / 180.0)
+    }
+
+    transform : Rotation{
+        origin.x : root.cx
+        origin.y : root.cy
+        angle : root.segmentAngle
+    }
+
+    // img container
     Item{
-        id: imgContainer
-        anchors.fill: parent
-        visible: false
+        id : imgContainer
+        anchors.fill : parent
+        visible : false
+
+        Rectangle{
+            x : root.cx - root.wedgeHalfW
+            y : root.wedgeTopY
+            width : root.wedgeHalfW * 2
+            height : root.wedgeHeight
+            color : root.boxColor
+        }
 
         Image{
-            id: bgImg
-            width: parent.width + 120
-            height: parent.height
-            x: -60 
-            source: root.imageSource
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            sourceSize.height: 300
-            onStatusChanged : {
-                if(status === Image.Loading){
-                    bgImg.opacity = 0
-                } 
-                else if(status === Image.Ready && source.toString() !== ""){
-                    slideAnim.restart()
-                }
-            }
-
-            ParallelAnimation{
-                id: slideAnim
-                NumberAnimation{
-                    target: bgImg; property: "opacity"
-                    from: 0.433; to: 1.0; duration: 100
-                }
-                NumberAnimation{ 
-                    target: bgImg; property: "x"
-                    from: -60 + (root.slideDirection * 60)
-                    to: -60
-                    duration: 400
-                    easing.type: Easing.OutQuart 
-                }
-            }
+            id : bgImg
+            x : root.cx - root.wedgeHalfW
+            y : root.wedgeTopY
+            width : root.wedgeHalfW * 2
+            height : root.wedgeHeight
+            source : root.imageSource
+            fillMode : Image.PreserveAspectCrop
+            asynchronous : true
+            cache : true
+            smooth : true
+            sourceSize.width : 520
+            sourceSize.height : 320
         }
     }
 
-    Shape {
-        id: maskPolygon
-        anchors.fill: parent
-        visible: false 
-        antialiasing: true
-        layer.enabled: true
-        layer.samples: 4
-        preferredRendererType: Shape.CurveRenderer
-
-        ShapePath{
-            fillColor: "black" 
-            strokeWidth: 0
-            startX: root.arrowLeft === 1 ? root.arrowDepth : 0; startY: 0
-            PathLine { x: root.width - (root.arrowRight === 1 ? root.arrowDepth : 0); y: 0 }
-            PathLine { x: root.width - (root.arrowRight === -1 ? root.arrowDepth : 0); y: root.height / 2 }
-            PathLine { x: root.width - (root.arrowRight === 1 ? root.arrowDepth : 0); y: root.height }
-            PathLine { x: root.arrowLeft === 1 ? root.arrowDepth : 0; y: root.height }
-            PathLine { x: root.arrowLeft === -1 ? root.arrowDepth : 0; y: root.height / 2 }
-            PathLine { x: root.arrowLeft === 1 ? root.arrowDepth : 0; y: 0 }
-        }
-    }
-
-    MultiEffect{
-        anchors.fill: parent
-        source: imgContainer
-        maskEnabled: true
-        maskSource: maskPolygon
-        visible: root.imageSource.toString() !== ""
-        opacity: root.imageOpacity
-    }
-
+    // mask
     Shape{
-        anchors.fill: parent
-        antialiasing: true
-        layer.enabled: true
-        layer.samples: 4
-        preferredRendererType: Shape.CurveRenderer
+        id : maskPolygon
+        anchors.fill : parent
+        visible : false
+        antialiasing : true
+        layer.enabled : true
+        preferredRendererType : Shape.CurveRenderer
 
         ShapePath{
-            fillColor: root.imageSource.toString() !== "" ? "transparent" : root.boxColor
-            strokeWidth: 0
-            strokeColor: "transparent"
-            startX: root.arrowLeft === 1 ? root.arrowDepth : 0; startY: 0
-            PathLine { x: root.width - (root.arrowRight === 1 ? root.arrowDepth : 0); y: 0 }
-            PathLine { x: root.width - (root.arrowRight === -1 ? root.arrowDepth : 0); y: root.height / 2 }
-            PathLine { x: root.width - (root.arrowRight === 1 ? root.arrowDepth : 0); y: root.height }
-            PathLine { x: root.arrowLeft === 1 ? root.arrowDepth : 0; y: root.height }
-            PathLine { x: root.arrowLeft === -1 ? root.arrowDepth : 0; y: root.height / 2 }
-            PathLine { x: root.arrowLeft === 1 ? root.arrowDepth : 0; y: 0 }
-        }
+            fillColor : "black"
+            strokeWidth : 0
 
-        ShapePath{
-            fillColor: "transparent"
-            strokeWidth: root.borderWidth
-            strokeColor: root.borderTop ? root.borderColor : "transparent"
-            startX: root.arrowLeft === 1 ? root.arrowDepth : 0; startY: 0
-            PathLine { x: root.width - (root.arrowRight === 1 ? root.arrowDepth : 0); y: 0 }
-        }
+            startX : root.polarX(root.rOut, root.startOutDeg)
+            startY : root.polarY(root.rOut, root.startOutDeg)
 
-        ShapePath{
-            fillColor: "transparent"
-            strokeWidth: root.borderWidth
-            strokeColor: root.borderRight ? root.borderColor : "transparent"
-            joinStyle: ShapePath.RoundJoin
-            startX: root.width - (root.arrowRight === 1 ? root.arrowDepth : 0); startY: 0
-            PathLine { x: root.width - (root.arrowRight === -1 ? root.arrowDepth : 0); y: root.height / 2 }
-            PathLine { x: root.width - (root.arrowRight === 1 ? root.arrowDepth : 0); y: root.height }
-        }
+            PathAngleArc{
+                centerX : root.cx
+                centerY : root.cy
+                radiusX : root.rOut
+                radiusY : root.rOut
+                startAngle : root.startOutDeg
+                sweepAngle : root.spanOutDeg
+                moveToStart : false
+            }
 
-        ShapePath{
-            fillColor: "transparent"
-            strokeWidth: root.borderWidth
-            strokeColor: root.borderBottom ? root.borderColor : "transparent"
-            startX: root.width - (root.arrowRight === 1 ? root.arrowDepth : 0); startY: root.height
-            PathLine { x: root.arrowLeft === 1 ? root.arrowDepth : 0; y: root.height }
-        }
+            PathLine{
+                x : root.polarX(root.rMid, root.endMidDeg + root.tipDeg)
+                y : root.polarY(root.rMid, root.endMidDeg + root.tipDeg)
+            }
+            PathLine{
+                x : root.polarX(root.rIn, root.endInDeg)
+                y : root.polarY(root.rIn, root.endInDeg)
+            }
 
-        ShapePath{
-            fillColor: "transparent"
-            strokeWidth: root.borderWidth
-            strokeColor: root.borderLeft ? root.borderColor : "transparent"
-            joinStyle: ShapePath.RoundJoin
-            startX: root.arrowLeft === 1 ? root.arrowDepth : 0; startY: root.height
-            PathLine { x: root.arrowLeft === -1 ? root.arrowDepth : 0; y: root.height / 2 }
-            PathLine { x: root.arrowLeft === 1 ? root.arrowDepth : 0; y: 0 }
+            PathAngleArc{
+                centerX : root.cx
+                centerY : root.cy
+                radiusX : root.rIn
+                radiusY : root.rIn
+                startAngle : root.endInDeg
+                sweepAngle : -root.spanInDeg
+                moveToStart : false
+            }
+
+            PathLine{
+                x : root.polarX(root.rMid, root.startMidDeg + root.tipDeg)
+                y : root.polarY(root.rMid, root.startMidDeg + root.tipDeg)
+            }
+            PathLine{
+                x : root.polarX(root.rOut, root.startOutDeg)
+                y : root.polarY(root.rOut, root.startOutDeg)
+            }
         }
     }
 
-    Item{
-        id: container
-        anchors.fill: parent
-        anchors.leftMargin: (root.arrowLeft !== 0 ? root.arrowDepth : 0) + 5
-        anchors.rightMargin: (root.arrowRight !== 0 ? root.arrowDepth : 0) + 5
+    // thumb
+    MultiEffect{
+        anchors.fill : parent
+        source : imgContainer
+        maskEnabled : true
+        maskSource : maskPolygon
+        visible : root.imageSource.toString() !== ""
+        opacity : root.imageOpacity
+    }
+
+    // border
+    Shape{
+        anchors.fill : parent
+        antialiasing : true
+        preferredRendererType : Shape.CurveRenderer
+
+        ShapePath{
+            fillColor : root.imageSource.toString() !== ""
+                ? (root.isCenterActive ? "transparent" : Qt.rgba(0, 0, 0, 0.24))
+                : root.boxColor
+            strokeWidth : root.isCenterActive ? 2 : root.borderWidth
+            strokeColor : root.resolvedBorderColor
+            joinStyle : ShapePath.RoundJoin
+
+            startX : root.polarX(root.rOut, root.startOutDeg)
+            startY : root.polarY(root.rOut, root.startOutDeg)
+
+            PathAngleArc{
+                centerX : root.cx
+                centerY : root.cy
+                radiusX : root.rOut
+                radiusY : root.rOut
+                startAngle : root.startOutDeg
+                sweepAngle : root.spanOutDeg
+                moveToStart : false
+            }
+
+            PathLine{
+                x : root.polarX(root.rMid, root.endMidDeg + root.tipDeg)
+                y : root.polarY(root.rMid, root.endMidDeg + root.tipDeg)
+            }
+            PathLine{
+                x : root.polarX(root.rIn, root.endInDeg)
+                y : root.polarY(root.rIn, root.endInDeg)
+            }
+
+            PathAngleArc{
+                centerX : root.cx
+                centerY : root.cy
+                radiusX : root.rIn
+                radiusY : root.rIn
+                startAngle : root.endInDeg
+                sweepAngle : -root.spanInDeg
+                moveToStart : false
+            }
+
+            PathLine{
+                x : root.polarX(root.rMid, root.startMidDeg + root.tipDeg)
+                y : root.polarY(root.rMid, root.startMidDeg + root.tipDeg)
+            }
+            PathLine{
+                x : root.polarX(root.rOut, root.startOutDeg)
+                y : root.polarY(root.rOut, root.startOutDeg)
+            }
+        }
     }
 }

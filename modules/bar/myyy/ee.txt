@@ -1,0 +1,1488 @@
+FlakeShape.qml
+import QtQuick
+import QtQuick.Shapes
+import "../../.."
+
+Item {
+    id: root
+    width: parent ? parent.width : 200
+    height: parent ? parent.height : 50
+
+    property color boxColor: Theme.flakeShapeCol
+    property color borderColor: Theme.arrowborderCol
+    property int borderWidth: 1
+
+    property real slantOffset: 16
+    property real cornerRadius: 8
+
+    property bool slantLeft: true
+    property bool slantRight: true
+
+    property bool borderTop: false
+    property bool borderBottom: false
+    property bool borderLeft: false
+    property bool borderRight: false
+
+    default property alias innerContent: container.data
+
+    // Internal computed geometries based on slant flags
+    readonly property real effLeftSlant: slantLeft ? slantOffset : 0
+    readonly property real effLeftRadius: slantLeft ? cornerRadius : 0
+
+    readonly property real effRightSlant: slantRight ? slantOffset : 0
+    readonly property real effRightRadius: slantRight ? cornerRadius : 0
+
+    Behavior on boxColor {
+        ColorAnimation {
+            duration: 200
+            easing.type: Easing.OutQuad
+        }
+    }
+
+    Shape {
+        anchors.fill: parent
+        antialiasing: true
+        layer.enabled: true
+        layer.samples: 4
+        preferredRendererType: Shape.CurveRenderer
+
+        // L1: BACKGROUND FILL
+        ShapePath {
+            fillColor: root.boxColor
+            strokeWidth: 0
+            strokeColor: "transparent"
+
+            startX: 0; startY: 0
+
+            // Top straight horizontal line
+            PathLine { x: root.width; y: 0 }
+
+            // Right side transition (slanted or straight vertical)
+            PathLine { 
+                x: root.width - root.effRightSlant + root.effRightRadius
+                y: root.height - root.effRightRadius 
+            }
+
+            // Bottom-right corner (curved if slanted, sharp/straight if false)
+            PathQuad { 
+                x: root.width - root.effRightSlant - root.effRightRadius
+                y: root.height
+                controlX: root.width - root.effRightSlant
+                controlY: root.height
+            }
+
+            // Bottom edge
+            PathLine { 
+                x: root.effLeftSlant + root.effLeftRadius
+                y: root.height 
+            }
+
+            // Bottom-left corner (curved if slanted, sharp/straight if false)
+            PathQuad { 
+                x: root.effLeftSlant - root.effLeftRadius
+                y: root.height - root.effLeftRadius
+                controlX: root.effLeftSlant
+                controlY: root.height
+            }
+
+            // Left side back to top-left
+            PathLine { x: 0; y: 0 }
+        }
+
+        // L2: TOP BORDER
+        ShapePath {
+            fillColor: "transparent"
+            strokeWidth: root.borderWidth
+            strokeColor: root.borderTop ? root.borderColor : "transparent"
+            capStyle: ShapePath.FlatCap
+
+            startX: 0; startY: 0
+            PathLine { x: root.width; y: 0 }
+        }
+
+        // L3: RIGHT BORDER + BOTTOM-RIGHT CORNER
+        ShapePath {
+            fillColor: "transparent"
+            strokeWidth: root.borderWidth
+            strokeColor: root.borderRight ? root.borderColor : "transparent"
+            capStyle: root.slantRight ? ShapePath.RoundCap : ShapePath.FlatCap
+
+            startX: root.width; startY: 0
+            PathLine { 
+                x: root.width - root.effRightSlant + root.effRightRadius
+                y: root.height - root.effRightRadius 
+            }
+            PathQuad { 
+                x: root.width - root.effRightSlant - root.effRightRadius
+                y: root.height
+                controlX: root.width - root.effRightSlant
+                controlY: root.height
+            }
+        }
+
+        // L4: BOTTOM BORDER
+        ShapePath {
+            fillColor: "transparent"
+            strokeWidth: root.borderWidth
+            strokeColor: root.borderBottom ? root.borderColor : "transparent"
+            capStyle: ShapePath.FlatCap
+
+            startX: root.width - root.effRightSlant - root.effRightRadius
+            startY: root.height
+            PathLine { 
+                x: root.effLeftSlant + root.effLeftRadius
+                y: root.height 
+            }
+        }
+
+        // L5: BOTTOM-LEFT CORNER + LEFT BORDER
+        ShapePath {
+            fillColor: "transparent"
+            strokeWidth: root.borderWidth
+            strokeColor: root.borderLeft ? root.borderColor : "transparent"
+            capStyle: root.slantLeft ? ShapePath.RoundCap : ShapePath.FlatCap
+
+            startX: root.effLeftSlant + root.effLeftRadius
+            startY: root.height
+            PathQuad { 
+                x: root.effLeftSlant - root.effLeftRadius
+                y: root.height - root.effLeftRadius
+                controlX: root.effLeftSlant
+                controlY: root.height
+            }
+            PathLine { x: 0; y: 0 }
+        }
+    }
+
+    Item {
+        id: container
+        anchors.fill: parent
+        anchors.leftMargin: root.effLeftSlant + 4
+        anchors.rightMargin: root.effRightSlant + 4
+    }
+}
+
+Flake.qml
+
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Bluetooth
+import Quickshell.Widgets
+import Quickshell.Io
+import QtQuick
+import QtQuick.Layouts
+import "../../.."
+
+PanelWindow {
+    id: flakeWindow
+    WlrLayershell.namespace: "dynamic-flake"
+
+    anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+    }
+
+    margins {
+        top: 30
+    }
+    
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    exclusionMode: ExclusionMode.Ignore
+    visible: false
+    color: "transparent"
+    
+    property string currModule: ""
+    property bool quit : true
+    readonly property var moduleSpecs: ({
+        "bluetooth": { width: 540, height: 280 },
+        "network":   { width: 640, height: 320 },
+        "mpris":     { width: 720, height: 420 },
+        "stats":     { width: 540, height: 220 }
+    })
+    readonly property var activeModuleSpecs: moduleSpecs[currModule] || { width: 640, height: 320 }
+
+    function openModule(mod) {
+        if (visible && currModule === mod) {
+            if (flakeToothCurr.visible) flakeToothCurr.exitStatus = true;
+            if (flakeConnsCurr.visible) flakeConnsCurr.exitStatus = true;
+            closeTimer.start();
+        } else {
+            closeTimer.stop();
+            currModule = mod;
+            visible = true;
+            if (mod === "bluetooth") flakeToothCurr.exitStatus = false;
+            if (mod === "network") flakeConnsCurr.exitStatus = false;
+        }
+    }
+
+    Timer {
+        id: closeTimer
+        interval: 160
+        onTriggered: {
+            flakeWindow.visible = false
+            currModule = ""
+            flakeToothCurr.exitStatus = true
+            flakeConnsCurr.exitStatus = true
+            flakeWindow.quit = true
+        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        onClicked: {
+            if (flakeToothCurr.visible) flakeToothCurr.exitStatus = true;
+            if (flakeConnsCurr.visible) flakeConnsCurr.exitStatus = true;
+            flakeWindow.quit = true;
+            closeTimer.start();
+        }
+    }
+
+    Process {
+        id: osCommand
+        property string cmd: ""
+        command: ["bash", "-c", cmd]
+    }
+
+    Item{
+        id : mainFlakeWrapper
+
+        width : activeModuleSpecs.width
+        height : activeModuleSpecs.height
+
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+
+        anchors.topMargin: (flakeWindow.visible && !closeTimer.running) ? 0 : -450
+        Behavior on anchors.topMargin {
+            NumberAnimation {
+                duration : 160
+                easing.type : Easing.OutQuad
+            }
+        }
+
+        Behavior on width{
+            NumberAnimation{
+                duration : 150
+                easing.type : Easing.OutQuad
+            }
+        }
+
+        Behavior on height{
+            NumberAnimation{
+                duration : 150
+                easing.type : Easing.OutQuad
+            }
+        }
+
+        FlakeTooth {
+            id: flakeToothCurr
+            visible: flakeWindow.currModule === "bluetooth"
+            onVisibleChanged: {
+                if (visible) exitStatus = false
+            }
+            anchors.fill : parent
+        }
+
+        FlakeConns {
+            id: flakeConnsCurr
+            visible: flakeWindow.currModule === "network"
+            onVisibleChanged: {
+                if (visible) exitStatus = false
+            }
+            anchors.fill : parent
+        }
+    }
+}
+
+FlakeConns.qml
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Networking
+import Quickshell.Widgets
+import Quickshell.Io
+import Quickshell.Services.SystemTray
+import QtQuick
+import QtQuick.Layouts
+import "../../.."
+
+Item {
+    id: flakeContainer
+    width: 640
+    height: 320
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.top: parent.top
+
+    property bool exitStatus: false
+    anchors.topMargin: (flakeWindow.visible && !exitStatus) ? 0 : -340
+
+    Behavior on anchors.topMargin {
+        enabled: flakeContainer.visible
+        NumberAnimation {
+            duration: 160
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+    }
+
+    Process {
+        id: osCommand
+        property string cmd: ""
+        command: ["bash", "-c", cmd]
+    }
+
+    property string currentWifiName: {
+        let wifiAdapter = Networking.devices ? Networking.devices.values.find(d => d.type === DeviceType.Wifi) : null;
+        if (!wifiAdapter || !wifiAdapter.networks) return "Disconnected";
+        let activeNet = wifiAdapter.networks.values.find(n => n.connected === true);
+        return activeNet ? activeNet.name : "Disconnected";
+    }
+
+    function getWifiStrength(networkName) {
+        let wifiAdapter = Networking.devices ? Networking.devices.values.find(d => d.type === DeviceType.Wifi) : null;
+        if (!wifiAdapter || !wifiAdapter.networks) return 0;
+        let targetNet = wifiAdapter.networks.values.find(n => n.name === networkName);
+        return targetNet ? targetNet.signalStrength : 0;
+    }
+
+    Column {
+        anchors.fill: parent
+        spacing: 0
+
+        // Top connector line
+        Rectangle {
+            width: parent.width 
+            anchors.horizontalCenter: parent.horizontalCenter
+            height: 3
+            radius: 1
+            color: Theme.flakeAccentCol
+        }
+
+        FlakeShape {
+            width: parent.width
+            height: parent.height - 3
+            slantOffset: 55
+            cornerRadius: 22
+            boxColor: Theme.flakeBg
+            borderColor: Theme.flakeBorderCol
+            borderWidth: 3
+            borderBottom: true
+            borderLeft: true
+            borderRight: true
+
+            Row {
+                anchors.fill: parent
+                anchors.margins: 18
+                anchors.topMargin: 14
+                spacing: 16
+
+                //LeftSide
+                Item {
+                    width: (parent.width - 1 - 32) / 2
+                    height: parent.height - 20
+
+                    Column {
+                        anchors.fill: parent
+                        spacing: 10
+
+                        // Left-slant FlakeShape: Status card (Tier 1)
+                        FlakeShape {
+                            width: parent.width + 57
+                            height: 50
+                            anchors.right: parent.right
+
+                            slantLeft: true
+                            slantRight: false
+                            slantOffset: 13
+                            cornerRadius: 8
+
+                            boxColor: Theme.flakeContainerCol
+                            borderColor: Networking.wifiEnabled ? Theme.flakeAccentCol : Theme.flakeBorderCol
+                            borderWidth: 1
+                            borderTop: true
+                            borderBottom: true
+                            borderLeft: true
+                            borderRight: true
+
+                            Row {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 20
+                                spacing: 10
+
+                                // Wifi Main
+                                Rectangle {
+                                    width: 10
+                                    height: 10
+                                    radius: 5
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: Networking.wifiEnabled ? Theme.flakeActiveIndicator : Theme.flakeErrorCol
+                                }
+
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 2
+
+                                    Text {
+                                        text: Networking.wifiEnabled ? "ACTIVE AIRWAVE" : "RADIO SILENT"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        font.letterSpacing: 1.2
+                                        font.family: Theme.intFont
+                                        color: Theme.flakeSubTextCol
+                                    }
+
+                                    Text {
+                                        text: flakeContainer.currentWifiName
+                                        font.pixelSize: 14
+                                        font.bold: true
+                                        font.family: Theme.intFont
+                                        color: Theme.flakePrimaryTextCol
+                                        elide: Text.ElideRight
+                                        width: 170
+                                    }
+                                }
+                            }
+                        }
+
+                        // Activation Buttons
+                        Row {
+                            width: parent.width + 50
+                            height: 42
+                            anchors.right: parent.right
+                            spacing: 8
+
+                            // Wi-Fi Button
+                            FlakeShape {
+                                width: (parent.width - 8) / 2
+                                height: parent.height
+                                slantLeft: true
+                                slantRight: false
+                                slantOffset: 11
+                                cornerRadius: 6
+
+                                boxColor: wifiTglMouse.containsMouse 
+                                       ? Theme.flakeHoverCol 
+                                       : (Networking.wifiEnabled ? Theme.flakeAccentCol : Theme.flakeContainerCol)
+                                borderColor: Networking.wifiEnabled ? Theme.flakeAccentCol : Theme.flakeBorderCol
+                                borderWidth: 1
+                                borderTop: true
+                                borderBottom: true
+                                borderLeft: true
+                                borderRight: true
+
+                                Behavior on boxColor { ColorAnimation { duration: 150 } }
+
+                                Row {
+                                    anchors.centerIn: parent
+                                    anchors.horizontalCenterOffset: 4
+                                    spacing: 6
+                                    Image {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 18; height: 18
+                                        source: Networking.wifiEnabled ? "../components/svgs/network/wifi (4).svg" : "../components/svgs/network/wifiOff.svg"
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: Networking.wifiEnabled ? "Wi-Fi" : "Off"
+                                        font.pixelSize: 14
+                                        font.bold: true
+                                        font.family: Theme.intFont
+                                        color: (Networking.wifiEnabled && !wifiTglMouse.containsMouse) ? Theme.flakeOnAccentTextCol : Theme.flakePrimaryTextCol
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: wifiTglMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        osCommand.cmd = "nmcli radio wifi | grep -q 'enabled' && nmcli radio wifi off || nmcli radio wifi on"
+                                        osCommand.running = true
+                                    }
+                                }
+                            }
+
+                            //Networking Button
+                            // FlakeShape: Master networking toggle
+                            FlakeShape {
+                                id: netMasterBtn
+                                width: (parent.width - 8) / 2
+                                height: parent.height
+                                slantLeft: false
+                                slantRight: false
+                                cornerRadius: 6
+
+                                property bool isNetOn: Networking.wifi ? Networking.wifiEnabled : true
+
+                                boxColor: netTglMouse.containsMouse 
+                                       ? Theme.flakeHoverCol 
+                                       : (netMasterBtn.isNetOn ? Theme.flakeAccentCol : Theme.flakeContainerCol)
+                                borderColor: netMasterBtn.isNetOn ? Theme.flakeAccentCol : Theme.flakeBorderCol
+                                borderWidth: 1
+                                borderTop: true
+                                borderBottom: true
+                                borderLeft: true
+                                borderRight: true
+
+                                Behavior on boxColor { ColorAnimation { duration: 150 } }
+
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 6
+                                    Image {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 18; height: 18
+                                        source: netMasterBtn.isNetOn ? "../components/svgs/network/networkOn.svg" : "../components/svgs/network/networkOff.svg"
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: netMasterBtn.isNetOn ? "Network" : "Offline"
+                                        font.pixelSize: 14
+                                        font.bold: true
+                                        font.family: Theme.intFont
+                                        color: (netMasterBtn.isNetOn && !netTglMouse.containsMouse) ? Theme.flakeOnAccentTextCol : Theme.flakePrimaryTextCol
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: netTglMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        netMasterBtn.isNetOn = !netMasterBtn.isNetOn
+                                        osCommand.cmd = "nmcli networking | grep -q 'enabled' && nmcli networking off || nmcli networking on"
+                                        osCommand.running = true
+                                    }
+                                }
+                            }
+                        }
+
+                        // Utility Buttons
+                        Row {
+                            width: parent.width + 44
+                            height: 34
+                            anchors.right: parent.right
+                            spacing: 6
+
+                            Repeater {
+                                model: [
+                                    { icon: "edit.svg", cmd: "nm-connection-editor", tip: "Settings" },
+                                    { icon: "info.svg", cmd: "nm-connection-editor", tip: "Diagnostics" },
+                                    { icon: "hidden.svg", cmd: "nm-connection-editor -c -t 802-11-wireless", tip: "Hidden" },
+                                    { icon: "create.svg", cmd: "nm-connection-editor -c -t 802-11-wireless", tip: "Hotspot" }
+                                ]
+
+                                delegate: FlakeShape {
+                                    width: (parent.width - 18) / 4
+                                    height: 34
+
+                                    slantLeft: index === 0
+                                    slantRight: false
+                                    slantOffset: index === 0 ? 9 : 0
+                                    cornerRadius: 5
+
+                                    boxColor: toolMouse.containsMouse ? Theme.flakeHoverCol : Theme.flakeContainerCol
+                                    borderColor: toolMouse.containsMouse ? Theme.flakeAccentCol : Theme.flakeBorderCol
+                                    borderWidth: 1
+                                    borderTop: true
+                                    borderBottom: true
+                                    borderLeft: true
+                                    borderRight: true
+
+                                    Image {
+                                        anchors.centerIn: parent
+                                        anchors.horizontalCenterOffset: index === 0 ? 3 : 0
+                                        width: 18; height: 18
+                                        source: "../components/svgs/network/" + modelData.icon
+                                    }
+
+                                    MouseArea {
+                                        id: toolMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            osCommand.cmd = modelData.cmd
+                                            osCommand.running = true
+                                            flakeWindow.visible = false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // WiredSpace
+                        FlakeShape {
+                            width: parent.width + 38
+                            height: 85
+                            anchors.right: parent.right
+
+                            slantLeft: true
+                            slantRight: false
+                            slantOffset: 16
+                            cornerRadius: 8
+
+                            boxColor: Theme.flakeContainerLowCol
+                            borderColor: Theme.flakeBorderCol
+                            borderWidth: 1
+                            borderTop: true
+                            borderBottom: true
+                            borderLeft: true
+                            borderRight: true
+
+                            Column {
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                anchors.leftMargin: 16
+                                spacing: 4
+
+                                Text {
+                                    text: "WIRED ADAPTERS"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    font.letterSpacing: 1.1
+                                    font.family: Theme.intFont
+                                    color: Theme.flakeSubTextCol
+                                }
+
+                                Column {
+                                    width: parent.width
+                                    spacing: 4
+                                    property var wiredDevices: Networking.devices 
+                                        ? Networking.devices.values.filter(d => d.type === DeviceType.Wired) 
+                                        : []
+
+                                    Repeater {
+                                        model: parent.wiredDevices
+                                        delegate: Row {
+                                            width: parent.width
+                                            spacing: 8
+                                            Image {
+                                                source: "../components/svgs/network/ethernet.svg"
+                                                width: 15; height: 15
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+                                            Text {
+                                                text: modelData.name
+                                                font.pixelSize: 14
+                                                font.bold: true
+                                                font.family: Theme.intFont
+                                                color: modelData.connected ? Theme.flakeActiveIndicator : Theme.flakeSubTextCol
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: parent.wiredDevices.length === 0
+                                        text: "No Active Physical Line"
+                                        font.pixelSize: 13
+                                        font.italic: true
+                                        color: Theme.flakeSubTextCol
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Vertical Divider
+                Rectangle {
+                    height: parent.height - 10
+                    width: 1
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Theme.flakeBorderCol
+                }
+
+                //Avl Conns
+                Item {
+                    width: (parent.width - 1 - 32) / 2
+                    height: parent.height
+
+                    Column {
+                        anchors.fill: parent
+                        spacing: 8
+
+                        // Scan/Rescan
+                        RowLayout {
+                            width: parent.width + 56
+                            height: 24
+                            anchors.left: parent.left
+
+                            Text {
+                                text: "AVL SPECTRUM"
+                                font.pixelSize: 12
+                                font.bold: true
+                                font.letterSpacing: 1.2
+                                font.family: Theme.intFont
+                                color: Theme.flakeSubTextCol
+                                Layout.fillWidth: true
+                            }
+
+                            // Scan Button
+                            Rectangle {
+                                width: 85
+                                height: 22
+                                radius: 11
+                                color: scanMouse.containsMouse ? Theme.flakeHoverCol : Theme.flakeContainerCol
+                                border.color: scanContainer.isScanning ? Theme.flakeAccentCol : Theme.flakeBorderCol
+                                border.width: 1
+
+                                id: scanContainer
+                                property bool isScanning: false
+
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 4
+                                    Text {
+                                        text: scanContainer.isScanning ? "SCANNING" : "RESCAN"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        color: Theme.flakePrimaryTextCol
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: scanMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (!scanContainer.isScanning) {
+                                            scanContainer.isScanning = true
+                                            osCommand.cmd = "nmcli device wifi rescan"
+                                            osCommand.running = true
+                                            scanTimer.start()
+                                        }
+                                    }
+                                }
+
+                                Timer { id: scanTimer; interval: 5000; onTriggered: scanContainer.isScanning = false }
+                            }
+                        }
+
+                        // Avl Conns List
+                        Flickable {
+                            id: flickArea
+                            width: parent.width + 60
+                            height: parent.height - 34
+                            contentHeight: availColumn.height
+                            clip: true
+                            anchors.left: parent.left
+
+                            QsMenuOpener {
+                                id: netWorkMainTray
+                                menu: {
+                                    let item = SystemTray.items.values.find(x => x.title === "Network");
+                                    return item ? item.menu : null;
+                                }
+                            }
+                            QsMenuOpener {
+                                id: avlConnsMain
+                                menu: {
+                                    if (!netWorkMainTray.children) return null;
+                                    let item = netWorkMainTray.children.values.find(x => x.text === "Available networks");
+                                    return item ? item : null;
+                                }
+                            }
+
+                            Column {
+                                id: availColumn
+                                width: parent.width
+                                spacing: 4
+
+                                Repeater {
+                                    model: avlConnsMain.children ? avlConnsMain.children.values : []
+
+                                    delegate: FlakeShape {
+                                        id: netRow
+
+                                        property real visualY: netRow.y - flickArea.contentY
+                                        property real progress: Math.max(0, Math.min(1, visualY / 260))
+                                        width: (parent.width - 4) - (progress * 26) 
+                                        height: 48
+                                        anchors.left: parent.left
+
+                                        slantLeft: false
+                                        slantRight: true
+                                        slantOffset: 10 + progress
+                                        cornerRadius: 6
+
+                                        property real signalRatio: flakeContainer.getWifiStrength(modelData.text)
+                                        property bool isActive: modelData.text === flakeContainer.currentWifiName
+
+                                        boxColor: netItemMouse.containsMouse 
+                                               ? Theme.flakeHoverCol 
+                                               : (isActive ? Theme.flakeContainerCol : Theme.flakeBg)
+                                        borderColor: isActive ? Theme.flakeAccentCol : Theme.flakeBorderCol
+                                        borderWidth: 1
+                                        borderTop: true
+                                        borderBottom: true
+                                        borderLeft: true
+                                        borderRight: true
+
+                                        Behavior on boxColor { ColorAnimation { duration: 120 } }
+
+                                        Row {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 10
+                                            anchors.rightMargin: 16
+                                            spacing: 10
+
+                                            //WifiIcon
+                                            Image {
+                                                width: 16; height: 16
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                source: {
+                                                    let s = netRow.signalRatio * 100;
+                                                    if (s >= 75) return "../components/svgs/network/wifi (4).svg";
+                                                    if (s >= 50) return "../components/svgs/network/wifi (3).svg";
+                                                    if (s >= 25) return "../components/svgs/network/wifi (2).svg";
+                                                    return "../components/svgs/network/wifi (1).svg";
+                                                }
+                                            }
+
+                                            //SSID Name
+                                            Text {
+                                                text: modelData.text
+                                                font.pixelSize: 14
+                                                font.bold: netRow.isActive
+                                                font.family: Theme.intFont
+                                                color: netRow.isActive ? Theme.flakeAccentCol : Theme.flakePrimaryTextCol
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                elide: Text.ElideRight
+                                                width: 180
+                                            }
+
+                                            Item { Layout.fillWidth: true; width: 1; height: 1 }
+                                        }
+
+                                        MouseArea {
+                                            id: netItemMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: modelData.triggered()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+FlakeTooth.qml
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Bluetooth
+import Quickshell.Widgets
+import Quickshell.Io
+import QtQuick
+import QtQuick.Layouts
+import "../../.."
+
+Item {
+    id: flakeContainer
+    width: 640
+    height: 320
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.top: parent.top
+
+    property bool exitStatus: false
+    anchors.topMargin: (flakeWindow.visible && !exitStatus) ? 0 : -340
+
+    // Helper properties
+    readonly property bool btPowered: Bluetooth.defaultAdapter ? Bluetooth.defaultAdapter.enabled : false
+    readonly property bool btDiscoverable: Bluetooth.defaultAdapter ? Bluetooth.defaultAdapter.discoverable : false
+    readonly property bool btScanning: Bluetooth.defaultAdapter ? Bluetooth.defaultAdapter.discovering : false
+
+    property string connectedDeviceName: {
+        if (!Bluetooth.devices) return "No Device Linked";
+        let activeDev = [...Bluetooth.devices.values].find(d => d.connected);
+        if (!activeDev) return "No Device Linked";
+        return activeDev.name !== "" ? activeDev.name : activeDev.deviceName;
+    }
+
+    Behavior on anchors.topMargin {
+        enabled: flakeContainer.visible
+        NumberAnimation {
+            duration: 160
+            easing.type: Easing.OutCubic
+        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+    }
+
+    Column {
+        anchors.fill: parent
+        spacing: 0
+
+        // Top connector line
+        Rectangle {
+            width: parent.width 
+            anchors.horizontalCenter: parent.horizontalCenter
+            height: 3
+            radius: 1
+            color: Theme.flakeAccentCol
+        }
+
+        FlakeShape {
+            width: parent.width
+            height: parent.height - 3
+            slantOffset: 55
+            cornerRadius: 22
+            boxColor: Theme.flakeBg
+            borderColor: Theme.flakeBorderCol
+            borderWidth: 3
+            borderBottom: true
+            borderLeft: true
+            borderRight: true
+
+            Row {
+                anchors.fill: parent
+                anchors.margins: 18
+                anchors.topMargin: 14
+                spacing: 16
+
+                // ==========================================
+                // LEFT SIDE: CONTROL DECK & PAIRED NODES
+                // ==========================================
+                Item {
+                    width: (parent.width - 1 - 32) / 2
+                    height: parent.height - 20
+
+                    Column {
+                        anchors.fill: parent
+                        spacing: 10
+
+                        // Status Card (Tier 1)
+                        FlakeShape {
+                            width: parent.width + 57
+                            height: 50
+                            anchors.right: parent.right
+
+                            slantLeft: true
+                            slantRight: false
+                            slantOffset: 13
+                            cornerRadius: 8
+
+                            boxColor: Theme.flakeContainerCol
+                            borderColor: flakeContainer.btPowered ? Theme.flakeAccentCol : Theme.flakeBorderCol
+                            borderWidth: 1
+                            borderTop: true
+                            borderBottom: true
+                            borderLeft: true
+                            borderRight: true
+
+                            Row {
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.left: parent.left
+                                anchors.leftMargin: 20
+                                spacing: 10
+
+                                // Bluetooth Status Pip
+                                Rectangle {
+                                    width: 10
+                                    height: 10
+                                    radius: 5
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: flakeContainer.btPowered ? Theme.flakeActiveIndicator : Theme.flakeErrorCol
+                                }
+
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 2
+
+                                    Text {
+                                        text: flakeContainer.btPowered ? "BLUETOOTH ACTIVE" : "RADIO MUTED"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        font.letterSpacing: 1.2
+                                        font.family: Theme.btFont
+                                        color: Theme.flakeSubTextCol
+                                    }
+
+                                    Text {
+                                        text: flakeContainer.connectedDeviceName
+                                        font.pixelSize: 14
+                                        font.bold: true
+                                        font.family: Theme.btFont
+                                        color: Theme.flakePrimaryTextCol
+                                        elide: Text.ElideRight
+                                        width: 170
+                                    }
+                                }
+                            }
+                        }
+
+                        // Activation Buttons (Tier 2)
+                        Row {
+                            width: parent.width + 50
+                            height: 42
+                            anchors.right: parent.right
+                            spacing: 8
+
+                            // Power Button
+                            FlakeShape {
+                                width: (parent.width - 8) / 2
+                                height: parent.height
+                                slantLeft: true
+                                slantRight: false
+                                slantOffset: 11
+                                cornerRadius: 6
+
+                                boxColor: powerMouse.containsMouse 
+                                        ? Theme.flakeHoverCol 
+                                        : (flakeContainer.btPowered ? Theme.flakeAccentCol : Theme.flakeContainerCol)
+                                borderColor: flakeContainer.btPowered ? Theme.flakeAccentCol : Theme.flakeBorderCol
+                                borderWidth: 1
+                                borderTop: true
+                                borderBottom: true
+                                borderLeft: true
+                                borderRight: true
+
+                                Behavior on boxColor { ColorAnimation { duration: 150 } }
+
+                                Row {
+                                    anchors.centerIn: parent
+                                    anchors.horizontalCenterOffset: 4
+                                    spacing: 6
+                                    Image {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 18; height: 18
+                                        source: flakeContainer.btPowered ? "../components/svgs/bluetooth/bluetooth.svg" : "../components/svgs/bluetooth/bluetoothOff.svg"
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: flakeContainer.btPowered ? "Enabled" : "Off"
+                                        font.pixelSize: 14
+                                        font.bold: true
+                                        font.family: Theme.btFont
+                                        color: (flakeContainer.btPowered && !powerMouse.containsMouse) ? Theme.flakeOnAccentTextCol : Theme.flakePrimaryTextCol
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: powerMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (Bluetooth.defaultAdapter) {
+                                            Bluetooth.defaultAdapter.enabled = !Bluetooth.defaultAdapter.enabled
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Discoverable Button
+                            FlakeShape {
+                                id: discBtn
+                                width: (parent.width - 8) / 2
+                                height: parent.height
+                                slantLeft: false
+                                slantRight: false
+                                cornerRadius: 6
+
+                                boxColor: discMouse.containsMouse 
+                                        ? Theme.flakeHoverCol 
+                                        : (flakeContainer.btDiscoverable ? Theme.flakeAccentCol : Theme.flakeContainerCol)
+                                borderColor: flakeContainer.btDiscoverable ? Theme.flakeAccentCol : Theme.flakeBorderCol
+                                borderWidth: 1
+                                borderTop: true
+                                borderBottom: true
+                                borderLeft: true
+                                borderRight: true
+
+                                Behavior on boxColor { ColorAnimation { duration: 150 } }
+
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 6
+                                    Image {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 18; height: 18
+                                        source: flakeContainer.btDiscoverable ? "../components/svgs/bluetooth/incognito.svg" : "../components/svgs/bluetooth/black-hole.svg"
+                                    }
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: flakeContainer.btDiscoverable ? "Visible" : "Hidden"
+                                        font.pixelSize: 14
+                                        font.bold: true
+                                        font.family: Theme.btFont
+                                        color: (flakeContainer.btDiscoverable && !discMouse.containsMouse) ? Theme.flakeOnAccentTextCol : Theme.flakePrimaryTextCol
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: discMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (Bluetooth.defaultAdapter) {
+                                            Bluetooth.defaultAdapter.discoverable = !Bluetooth.defaultAdapter.discoverable
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Utility Buttons (Tier 3)
+                        Row {
+                            width: parent.width + 44
+                            height: 34
+                            anchors.right: parent.right
+                            spacing: 6
+
+                            Repeater {
+                                model: [
+                                    { icon: "send.svg", cmd: "blueman-sendto", tip: "Send Files" },
+                                    { icon: "galaxy-spiral-shape.svg", cmd: "blueman-manager", tip: "Manager" },
+                                    { icon: "cpu.svg", cmd: "blueman-adapters", tip: "Adapters" },
+                                    { icon: "background.svg", cmd: "blueman-services", tip: "Services" }
+                                ]
+
+                                delegate: FlakeShape {
+                                    width: (parent.width - 18) / 4
+                                    height: 34
+
+                                    slantLeft: index === 0
+                                    slantRight: false
+                                    slantOffset: index === 0 ? 9 : 0
+                                    cornerRadius: 5
+
+                                    boxColor: toolMouse.containsMouse ? Theme.flakeHoverCol : Theme.flakeContainerCol
+                                    borderColor: toolMouse.containsMouse ? Theme.flakeAccentCol : Theme.flakeBorderCol
+                                    borderWidth: 1
+                                    borderTop: true
+                                    borderBottom: true
+                                    borderLeft: true
+                                    borderRight: true
+
+                                    Image {
+                                        anchors.centerIn: parent
+                                        anchors.horizontalCenterOffset: index === 0 ? 3 : 0
+                                        width: 18; height: 18
+                                        source: "../components/svgs/bluetooth/" + modelData.icon
+                                    }
+
+                                    MouseArea {
+                                        id: toolMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            osCommand.cmd = modelData.cmd
+                                            osCommand.running = true
+                                            flakeWindow.visible = false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Paired Devices Shelf (Tier 4)
+                        FlakeShape {
+                            width: parent.width + 38
+                            height: 85
+                            anchors.right: parent.right
+
+                            slantLeft: true
+                            slantRight: false
+                            slantOffset: 16
+                            cornerRadius: 8
+
+                            boxColor: Theme.flakeContainerLowCol
+                            borderColor: Theme.flakeBorderCol
+                            borderWidth: 1
+                            borderTop: true
+                            borderBottom: true
+                            borderLeft: true
+                            borderRight: true
+
+                            Column {
+                                anchors.fill: parent
+                                anchors.margins: 8
+                                anchors.leftMargin: 16
+                                spacing: 4
+
+                                Text {
+                                    text: "PAIRED ADAPTERS"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                    font.letterSpacing: 1.1
+                                    font.family: Theme.btFont
+                                    color: Theme.flakeSubTextCol
+                                }
+
+                                Flickable {
+                                    width: parent.width
+                                    height: 52
+                                    contentHeight: pairedColumn.height
+                                    clip: true
+
+                                    Column {
+                                        id: pairedColumn
+                                        width: parent.width
+                                        spacing: 4
+
+                                        Repeater {
+                                            model: ScriptModel {
+                                                values: Bluetooth.devices ? [...Bluetooth.devices.values].filter(d => d.paired) : []
+                                            }
+                                            delegate: Rectangle {
+                                                width: parent.width
+                                                height: 24
+                                                radius: 4
+                                                color: pairedMouse.containsMouse ? Theme.flakeHoverCol : "transparent"
+
+                                                Row {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    spacing: 8
+                                                    IconImage {
+                                                        source: Quickshell.iconPath(modelData.icon)
+                                                        width: 15; height: 15
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                    }
+                                                    Text {
+                                                        text: modelData.name !== "" ? modelData.name : modelData.deviceName
+                                                        font.pixelSize: 13
+                                                        font.bold: modelData.connected
+                                                        font.family: Theme.btFont
+                                                        color: modelData.connected ? Theme.flakeActiveIndicator : Theme.flakePrimaryTextCol
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        elide: Text.ElideRight
+                                                        width: 180
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: pairedMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: modelData.connected ? modelData.disconnect() : modelData.connect()
+                                                }
+                                            }
+                                        }
+
+                                        Text {
+                                            visible: pairedColumn.children.length <= 1
+                                            text: "No paired hardware"
+                                            font.pixelSize: 12
+                                            font.italic: true
+                                            color: Theme.flakeSubTextCol
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Vertical Divider
+                Rectangle {
+                    height: parent.height - 10
+                    width: 1
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Theme.flakeBorderCol
+                }
+
+                // ==========================================
+                // RIGHT SIDE: AVAILABLE AIRWAVE SPECTRUM
+                // ==========================================
+                Item {
+                    width: (parent.width - 1 - 32) / 2
+                    height: parent.height
+
+                    Column {
+                        anchors.fill: parent
+                        spacing: 8
+
+                        // Scan / Rescan Header
+                        RowLayout {
+                            width: parent.width + 56
+                            height: 24
+                            anchors.left: parent.left
+
+                            Text {
+                                text: "DISCOVERABLE DEVICES"
+                                font.pixelSize: 12
+                                font.bold: true
+                                font.letterSpacing: 1.2
+                                font.family: Theme.btFont
+                                color: Theme.flakeSubTextCol
+                                Layout.fillWidth: true
+                            }
+
+                            // Scan Button
+                            Rectangle {
+                                width: 85
+                                height: 22
+                                radius: 11
+                                color: scanMouse.containsMouse ? Theme.flakeHoverCol : Theme.flakeContainerCol
+                                border.color: flakeContainer.btScanning ? Theme.flakeAccentCol : Theme.flakeBorderCol
+                                border.width: 1
+
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 4
+                                    Text {
+                                        text: flakeContainer.btScanning ? "SCANNING" : "RESCAN"
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                        color: Theme.flakePrimaryTextCol
+                                        anchors.verticalCenter: parent.verticalCenter
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: scanMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (Bluetooth.defaultAdapter) {
+                                            Bluetooth.defaultAdapter.discovering = !Bluetooth.defaultAdapter.discovering
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Available Bluetooth List
+                        Flickable {
+                            id: flickArea
+                            width: parent.width + 60
+                            height: parent.height - 34
+                            contentHeight: availColumn.height
+                            clip: true
+                            anchors.left: parent.left
+
+                            Column {
+                                id: availColumn
+                                width: parent.width
+                                spacing: 4
+
+                                Repeater {
+                                    model: ScriptModel {
+                                        values: Bluetooth.devices ? [...Bluetooth.devices.values].filter(d => {
+                                            if (d.paired) return false; 
+                                            let displayName = d.name !== "" ? d.name : d.deviceName;
+                                            let isMacAddress = /^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$/.test(displayName);
+                                            return !isMacAddress; 
+                                        }) : []
+                                    }
+
+                                    delegate: FlakeShape {
+                                        id: btRow
+
+                                        property real visualY: btRow.y - flickArea.contentY
+                                        property real progress: Math.max(0, Math.min(1, visualY / 260))
+                                        width: (parent.width - 4) - (progress * 26)
+                                        height: 48
+                                        anchors.left: parent.left
+
+                                        slantLeft: false
+                                        slantRight: true
+                                        slantOffset: 10 + progress
+                                        cornerRadius: 6
+
+                                        boxColor: devMouse.containsMouse 
+                                                ? Theme.flakeHoverCol 
+                                                : (modelData.connected ? Theme.flakeContainerCol : Theme.flakeBg)
+                                        borderColor: modelData.connected ? Theme.flakeAccentCol : Theme.flakeBorderCol
+                                        borderWidth: 1
+                                        borderTop: true
+                                        borderBottom: true
+                                        borderLeft: true
+                                        borderRight: true
+
+                                        Behavior on boxColor { ColorAnimation { duration: 120 } }
+
+                                        Row {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 12
+                                            anchors.rightMargin: 16
+                                            spacing: 12
+
+                                            IconImage {
+                                                source: Quickshell.iconPath(modelData.icon)
+                                                width: 18; height: 18
+                                                anchors.verticalCenter: parent.verticalCenter
+                                            }
+
+                                            Text {
+                                                text: modelData.name !== "" ? modelData.name : modelData.deviceName
+                                                font.pixelSize: 14
+                                                font.bold: modelData.connected
+                                                font.family: Theme.btFont
+                                                color: modelData.connected ? Theme.flakeAccentCol : Theme.flakePrimaryTextCol
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                elide: Text.ElideRight
+                                                width: 180
+                                            }
+
+                                            Item { Layout.fillWidth: true; width: 1; height: 1 }
+                                        }
+
+                                        MouseArea {
+                                            id: devMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: modelData.connect()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+I got cachyos Hyprland, and these are few quickshell config modules i got.
+so for flakeConns first of all:
+1)Right now there is no button to disconnect an active connected wifi connection, add this feature
+2)The flickable/ scroller on the right side in avl spectrum got is like when u scroll to top or bottom, it flicks up/down, make it normal and smooth scrolling experience
+3)right now it uses nm-applet to connect to wifis which u have never connected to/ which requires passwords/ unsaved ones.. Make it so the wifi name box in avl spectrum like extends from bottom when its clicked and it requires password, to like show password input box, u can type password there, give a small button to show/hide password, and a connect button too. pressing enter should connect too, if u click away to other place, pressing enter should stop working as focus taken away.. empty password field and pressing connect or enter must be blocked, if the said connection requires password ofc. Also handle the case where in some wifis, it requires both username and password fields, like in nit bh2/bh3/admin etc wifi connections.. also right now when u trynna connect to a connection, and u click it, it disappears from avl spectrum and after few seconds appear in active airwave, there is no showing of connecting... authenticating.. obtaining ip address... etc etc, so add this intermediate process showing aswell, and fix the disappearing from avl spectrum then magically connecting.. this improves the user experience yk..
+4) Add NOTHING DETECTED text in middle of the avl spectrum if there are 0 avl connections for wifi..
+5) For each wifi in avl spectrum, also add a small box without icon, just a text W, if it requires password, and R if its open without password, ill change it later to an svg myself
+6)The buttons like edit connection, info, connect to hidden network, etc etc buttons, rn use nm-applet yk, use general rectangles and create new dialogue boxes for each buttons, with fulll working features.. and add a button to open the main nm-applet thing so in case someone needs to open full center.
+
+for Flaketooth.qml
+1)All the flickables/scrolls should be fixed here too, no flicking on top/bottom required, make it smooth and normal
+2) Same as FlakeConns, here too we gotta replace blueman with our own custom quickshell dialogue boxes using rectangles for each feature button, and make it full working,.. and give a button to open blueman center if in case someone wants to..
+3)Same as flakeconns, if no discoverable devices, like 0, then give the NO devices found nearby or like nothing found text in middle,.. tho remember if rescan is pressed in either flakeconns or flaketooth, the texts should say searching for both in middle as long as nothings found, once scan over and still nothing it should revert back to nothing found
+4) Here too, when trying to connect to a bluetooth device, add connecting... process to show users that we trying to connect, it shouldnt be instantaneous and janky and bad ux
+5) The icons rn dont work, it just shows a square with black purple black purple sub squares inside, fix the icons problem aswell if possible
+6) Right now, bluetooth for my is default off on startup or restarts, and i cant turn it on from flaketooth, i always have to open blueman to turn it on, and after from blueman, i can again turn it on or off from flakeconns, fix it aswell
+
+Add detailed and very precise comments and clean and clear comments on every change or new added codes.
+Make sure ur code is correct and neat, and trynna use names of variables/ ids inspired from what i already use, not like AI slop yk.. 
+make sure nothing breaks and everything works correct and good
+
+thanks alot

@@ -8,6 +8,7 @@ QtObject {
 
     //Bar
     property color barBg: customtheme.barBg
+    property color barBgCmp: customTheme.barBgCmp
     property color barBorder: customtheme.barBorder
 
 

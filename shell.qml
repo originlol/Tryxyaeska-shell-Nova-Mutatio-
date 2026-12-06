@@ -7,8 +7,13 @@ import "modules/invertedBar"
 import "modules/ai"
 import "modules/bar/myyy"
 
-ShellRoot{
-    Bar{}
-    InvertedBar{}
-    Flake{}
+ShellRoot {
+    Connections {
+        target: Quickshell
+        function onReloadCompleted() { Quickshell.inhibitReloadPopup() }
+        function onReloadFailed(errorString) { Quickshell.inhibitReloadPopup() }
+    }
+
+    Bar {}
+    InvertedBar {}
 }

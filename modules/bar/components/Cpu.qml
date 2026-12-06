@@ -1,29 +1,46 @@
 import Quickshell
 import QtQuick
 import Quickshell.Io
-import "ArrowShape"
 import "../../.."
+import "../myyy"
 
-ArrowShape { 
+ArrowShape {
     id: root
-    height: 30
-    width: 120
-    arrowLeft : 1
-    arrowRight : -1
-    arrowDepth : 12
+    height: parent ? parent.height : 28
+    width: Math.round(cpuRow.implicitWidth + leftInset + rightInset + 4)
+    arrowLeft: -1
+    arrowRight: -1
+    hovered: cpuMouse.containsMouse
+
+    property real cpuRatio: 0.0
+    property int tempValue: 0
     property string usageText: "0%"
-    property string tempText: "0°C"
+    property string tempText: "--°C"
     property var lastCpuIdle: 0
     property var lastCpuTotal: 0
+
+    fillProgress: cpuRatio
+    fillProgressColor: cpuRatio > 0.80 ? Theme.flakeErrorCol : Theme.invArrowshapeCol
+
+    Behavior on width {
+        NumberAnimation { duration: 200; easing.type: Easing.OutQuint }
+    }
+
+    MouseArea {
+        id: cpuMouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: dynamicFlake.openModule("stats")
+    }
 
     Process {
         id: cpuUsage
         command: ["head", "-n", "1", "/proc/stat"]
-        
         stdout: SplitParser {
             onRead: data => {
                 if (!data) return;
-                
                 let parts = data.trim().split(/\s+/);
                 let user = parseInt(parts[1]) || 0;
                 let nice = parseInt(parts[2]) || 0;
@@ -40,10 +57,11 @@ ArrowShape {
                     let totalDiff = total - root.lastCpuTotal;
                     let idleDiff = idleTime - root.lastCpuIdle;
                     if (totalDiff > 0) {
-                        root.usageText = Math.round(100 * (totalDiff - idleDiff) / totalDiff) + "%";
+                        let ratio = Math.max(0, Math.min(1, (totalDiff - idleDiff) / totalDiff));
+                        root.cpuRatio = ratio;
+                        root.usageText = Math.round(ratio * 100) + "%";
                     }
                 }
-                
                 root.lastCpuTotal = total;
                 root.lastCpuIdle = idleTime;
             }
@@ -52,12 +70,12 @@ ArrowShape {
 
     Process {
         id: cpuTemp
-        command: ["bash", "-c", "/usr/bin/sensors | grep -A 2 'acpitz' | awk '/temp1/ {print $2}' | tr -d '+' | head -n 1"]
-        
+        command: ["bash", "-c", "/usr/bin/sensors 2>/dev/null | grep -A 2 'acpitz' | awk '/temp1/ {print $2}' | tr -d '+' | head -n 1"]
         stdout: SplitParser {
             onRead: data => {
                 if (data && data.trim() !== "") {
-                    root.tempText = data.trim(); 
+                    root.tempText = data.trim();
+                    root.tempValue = parseInt(data.trim()) || 0;
                 }
             }
         }
@@ -69,8 +87,7 @@ ArrowShape {
     }
 
     Timer {
-        id: repeater4Change
-        interval: 3000
+        interval: 2500
         running: true
         repeat: true
         onTriggered: {
@@ -80,22 +97,33 @@ ArrowShape {
     }
 
     Row {
-        spacing: 12
+        id: cpuRow
+        spacing: 7
         anchors.centerIn: parent
 
         Text {
+            anchors.verticalCenter: parent.verticalCenter
             text: root.usageText
-            font.pixelSize: Theme.cpuUsagefontsize
-            font.bold: true
-            color: Theme.cpuUsagetextCol
+            font.pixelSize: 12
+            font.weight: Font.Black
+            font.letterSpacing: 0.2
+            color: root.cpuRatio > 0.80 ? Theme.flakeErrorCol : Theme.cpuUsagetextCol
             font.family: Theme.cpuFont
         }
 
+        Rectangle {
+            width: 1
+            height: 11
+            anchors.verticalCenter: parent.verticalCenter
+            color: Qt.alpha(Theme.flakeAccentCol, 0.4)
+        }
+
         Text {
+            anchors.verticalCenter: parent.verticalCenter
             text: root.tempText
-            font.pixelSize: Theme.cpuTempfontsize
-            font.bold: true
-            color: Theme.cpuTemptextcol
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+            color: root.tempValue >= 80 ? Theme.flakeErrorCol : Qt.alpha(Theme.cpuTemptextcol, 0.85)
             font.family: Theme.cpuFont
         }
     }

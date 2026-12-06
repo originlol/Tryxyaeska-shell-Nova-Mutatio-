@@ -3,19 +3,20 @@ import QtQuick
 QtObject{
 
     //Bar
-    property color barBg: '#bf151313'
-    property color barBorder: '#9b8e8d'
+    property color barBg: '#a6121318'
+    property color barBgCmp: '#f20d0e13'
+    property color barBorder: '#46464f'
 
     //Animated popup
-    property color popupCol: '#211f1f'
+    property color popupCol: '#1b1b21'
 
    //Arrowshape
-    property color arrowborderCol: '#4e4444'
-    property color arrowshapeCol: '#867272'
+    property color arrowborderCol: '#46464f'
+    property color arrowshapeCol: '#434659'
     Behavior on arrowshapeCol { 
         ColorAnimation { duration: 500; easing.type: Easing.OutQuart } 
     }
-    property color invArrowshapeCol : '#d9c1c1'
+    property color invArrowshapeCol : '#b9c3ff'
     
     //Battery
     property int batwidth: 120        
@@ -25,7 +26,7 @@ QtObject{
     property int batimgheight: 21     
     property string batfontfamily: ""
     // If battery text sits ON the arrow, use on_primary. If it sits on the bar, use on_surface.
-    property color battextCol: '#000000' 
+    property color battextCol: '#e3e1e9' 
     property string batFont: fontFamily
     property int batfontsize: 14
 
@@ -39,7 +40,7 @@ QtObject{
     property int btpopupwidth: 250     
     property int btpopupheight: 220    
     property int btmenugap: -2         
-    property url btpopupbackground:  Qt.resolvedUrl("/home/therookie/Alliance2.0/Preservence/Utility OG/Pictures/nierViolin.jpg")
+    property url btpopupbackground:  Qt.resolvedUrl("/home/therookie/Alliance2.0/Preservence/Utility OG/Pictures/nier/nierViolin.jpg")
     property bool btblurEnabled: true
     property double btblur: 0.6
     property double btblurmax: 10
@@ -48,12 +49,12 @@ QtObject{
     property double btimageopacity: 0.5
     property double btbrightness: 0.1
     property double btcolorization: 0.46
-    property color btcolorizationCol: '#d9c1c1'
+    property color btcolorizationCol: '#b9c3ff'
     property string btFont: fontFamily
     property int btfontsize: 14
 
     //Clock
-    property color clocktextCol: '#000000'
+    property color clocktextCol: '#e3e1e9'
     property int clockfontsize: 14
     property string clkFont: fontFamily
 
@@ -61,9 +62,9 @@ QtObject{
     property int cpuwidth: 120           
     property int cpuheight: 30           
     property int cpuspacing: 12          
-    property color cpuUsagetextCol: '#000000' 
+    property color cpuUsagetextCol: '#e3e1e9' 
     property int cpuUsagefontsize: 14
-    property color cpuTemptextcol: '#000000' 
+    property color cpuTemptextcol: '#b9c3ff' 
     property int cpuTempfontsize: 14
     property string cpuFont: fontFamily
 
@@ -77,7 +78,7 @@ QtObject{
     property int intpopupwidth: 500      
     property int intpopupheight: 300     
     property int intmenugap: -2          
-    property url intpopupbackground: Qt.resolvedUrl("/home/therookie/Alliance2.0/Preservence/Utility OG/Pictures/download (3).gif")
+    property url intpopupbackground: Qt.resolvedUrl("/home/therookie/Alliance2.0/Preservence/Utility OG/Pictures/nier/download (3).gif")
     property bool intblurEnabled: true
     property double intblur: 0.6
     property double intblurmax: 16
@@ -86,11 +87,11 @@ QtObject{
     property double intimageopacity: 0.18
     property double intbrightness: 0.3
     property double intcolorization: 0.7
-    property color intcolorizationCol: '#d9c1c1'
+    property color intcolorizationCol: '#b9c3ff'
     property string intFont: fontFamily
     
     //Mpris
-    property color mprisfontCol: '#000000'
+    property color mprisfontCol: '#e3e1e9'
     property string mprisFont: fontFamily
     property int mprisFontsize: 16
 
@@ -99,12 +100,12 @@ QtObject{
     
     //Volume
     property int pulseVolfontsize: 14
-    property color pulseVolfontCol: '#000000'
+    property color pulseVolfontCol: '#e3e1e9'
     property string pulseFont: fontFamily
     
     //Volume Db
     property int pulseDBfontsize: 14
-    property color pulseDBfontCol: '#000000'
+    property color pulseDBfontCol: '#b9c3ff'
     property string pulseDBFont: fontFamily
 
     //Tray
@@ -113,9 +114,9 @@ QtObject{
     property int trayiconWidth: 18       
     
     //Tray Popup
-    property color traypopuptextCol: '#d2c3c3'
+    property color traypopuptextCol: '#e3e1e9'
     property int traymenugap: -8         
-    property url traypopupbackground: Qt.resolvedUrl("/home/therookie/Alliance2.0/Preservence/Utility OG/Pictures/download (59).jpeg")
+    property url traypopupbackground: Qt.resolvedUrl("/home/therookie/Alliance2.0/Preservence/Utility OG/Pictures/nier/download (59).jpeg")
     property bool trayblurEnabled: true
     property double trayblur: 0.6
     property double trayblurmax: 8
@@ -124,14 +125,14 @@ QtObject{
     property double trayimageopacity: 0.6
     property double traybrightness: 0.0
     property double traycolorization: 0.4
-    property color traycolorizationCol: '#d9c1c1'
+    property color traycolorizationCol: '#b9c3ff'
     property string trayFont: fontFamily
     property int trayFontSize: 16
     
     //Tray ChildPopup
-    property color trayCpopuptextCol: '#d2c3c3'
+    property color trayCpopuptextCol: '#e3e1e9'
     property int trayCmenugap: -12        
-    property url trayCpopupbackground: Qt.resolvedUrl("/home/therookie/Alliance2.0/Preservence/Utility OG/Pictures/download (55).jpeg")
+    property url trayCpopupbackground: Qt.resolvedUrl("/home/therookie/Alliance2.0/Preservence/Utility OG/Pictures/nier/download (55).jpeg")
     property bool trayCblurEnabled: true
     property double trayCblur: 0.6
     property double trayCblurmax: 8
@@ -140,7 +141,7 @@ QtObject{
     property double trayCimageopacity: 0.6
     property double trayCbrightness: 0.0
     property double trayCcolorization: 0.4
-    property color trayCcolorizationCol: '#d9c1c1'
+    property color trayCcolorizationCol: '#b9c3ff'
     property string trayCFont: fontFamily
     property int trayCFontSize: 16
 
@@ -151,26 +152,26 @@ QtObject{
 
     //FlakeShape
     // Surfaces & Containers
-    property color flakeBg: '#151313'
-    property color flakeBorderCol: '#4e4444'
-    property color flakeAccentCol: '#d9c1c1'
-    property color flakeContainerCol: '#211f1f'
-    property color flakeContainerLowCol: '#0f0e0e'
+    property color flakeBg: '#1b1b21'
+    property color flakeBorderCol: '#46464f'
+    property color flakeAccentCol: '#b9c3ff'
+    property color flakeContainerCol: '#1f1f25'
+    property color flakeContainerLowCol: '#0d0e13'
     
     // Typography
-    property color flakePrimaryTextCol: '#e7e1e0'
-    property color flakeSubTextCol: '#d2c3c3'
-    property color flakeAccentTextCol: '#d9c1c1'
-    property color flakeOnAccentTextCol: '#3c2d2d'
+    property color flakePrimaryTextCol: '#e3e1e9'
+    property color flakeSubTextCol: '#c6c5d0'
+    property color flakeAccentTextCol: '#b9c3ff'
+    property color flakeOnAccentTextCol: '#212c61'
 
     // Interactive States & Indicators
-    property color flakeActiveIndicator: '#d9c1c1'
-    property color flakeInactiveIndicator: '#9b8e8d'
+    property color flakeActiveIndicator: '#b9c3ff'
+    property color flakeInactiveIndicator: '#90909a'
     property color flakeErrorCol: '#ffb4ab'
-    property color flakeHoverCol: '#3b3838'
+    property color flakeHoverCol: '#292a2f'
 
     //FONT STYLE
-    property color fontCol: '#e7e1e0'
+    property color fontCol: '#e3e1e9'
     property string fontFamily: "Space Mono"
     property int fontSize: 14
 }
